@@ -1,0 +1,42 @@
+name: Refresh contribution calendar
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/update-profile-art.yml"
+      - "scripts/**"
+      - "tests/**"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: profile-calendar
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.repository == 'charithkatamoni-oss/charithkatamoni-oss' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Test parsing and rendering
+        run: python3 -m unittest discover -s tests -v
+      - name: Read public contributions and rebuild both calendars
+        run: python3 scripts/contributions.py
+      - name: Save changed calendar files
+        run: |
+          git add -- data/contributions.json assets/contrib-heatmap.svg assets/contrib-mobile.svg
+          if git diff --cached --quiet; then
+            echo "Calendar is unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: refresh contribution calendar [skip ci]"
+          git push origin HEAD:main
